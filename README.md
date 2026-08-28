@@ -1,27 +1,39 @@
 # centaurus-oss
 
-Cross-project Python utility packages extracted from production AI products.
+本番運用中の AI プロダクトから切り出した、プロジェクト横断の Python ユーティリティパッケージ群。
 
-| Package | Purpose |
+| パッケージ | 用途 |
 |---|---|
-| [`centaurus-adapters`](./centaurus-adapters) | Pluggable external-service adapter framework (Quiz / GA4 / WordPress / Slack / SNS, env-flag gated, dry-run safe) |
-| [`centaurus-cache`](./centaurus-cache) | TTL in-memory response cache with size + idempotency keying |
-| [`centaurus-security`](./centaurus-security) | FastAPI-oriented sanitization, PII redaction, rate limiting, and security-header helpers |
+| [`centaurus-adapters`](./centaurus-adapters) | 差し込み可能な外部サービスアダプタ基盤（Quiz / GA4 / WordPress / Slack / SNS。環境フラグでゲート、dry-run 安全） |
+| [`centaurus-cache`](./centaurus-cache) | サイズ制限と冪等キーを備えた TTL インメモリ応答キャッシュ |
+| [`centaurus-security`](./centaurus-security) | FastAPI 向けのサニタイズ・PII マスキング・レート制限・セキュリティヘッダ補助 |
 
-Each package is independently versioned and packaged with `pyproject.toml`.
+各パッケージは `pyproject.toml` で独立にバージョン管理・パッケージングされている。
 
-## Why monorepo?
+---
 
-These three libraries co-evolved across several internal AI products and share testing/release tooling. Publishing them together avoids version-skew when used in combination.
+## 技術選定
 
-## Status
+| 技術 | 採用理由 | 代替案と不採用理由 |
+|---|---|---|
+| **モノレポ構成（3パッケージ同居）** | この3ライブラリは複数の社内 AI プロダクトの中で相互に影響し合いながら育ってきた。テスト・リリース基盤も共有している。個別に切り出すと、組み合わせて使う際にバージョンずれ（version skew）が起きる | **リポジトリ3分割**: 3つを同時に使う利用側で、依存バージョンの整合を手作業で取ることになる |
+| **パッケージごとの独立バージョニング** | 用途が独立しているため、片方の変更でもう片方のバージョンを上げる必要はない。利用側は必要なものだけを固定できる | **モノレポ統一バージョン**: 無関係な変更で全パッケージのバージョンが上がり、更新判断ができなくなる |
+| **アダプタは「デフォルト無効・無効時は no-op」** | 外部サービスは契約フェーズや認証審査の都合で「まだ使えない」状態が長く続く。無効時に例外ではなく no-op になることで、統合先が未整備でもアプリ全体を起動・テストできる | **未設定時に例外**: 統合先が1つでも未整備だとアプリが起動せず、開発が止まる |
+| **キャッシュキーの正規化（NFKC + 小文字化 + 空白圧縮）** | LLM / RAG 用途では、全角半角・大文字小文字・余分な空白しか違わないクエリが大量に来る。正規化しないとヒット率が実用水準に達しない | **生文字列をキーにする**: 実質同一のクエリが別エントリになり、キャッシュがほぼ効かない |
+| **バックグラウンドスレッドを持たない遅延失効** | ライブラリとして組み込まれる以上、利用側のプロセスに勝手なスレッドを増やすべきではない。`get` 時に失効判定すれば十分な精度が得られる | **定期クリーンアップスレッド**: 利用側のプロセスモデル（Gunicorn の fork 等）と衝突しうる |
+| **PII マスキングを日本市場のパターンに特化** | 対象は日本国内の業務システムであり、携帯・固定電話・郵便番号・マイナンバー様式など、汎用ライブラリが扱わない書式が実データの大半を占める | **汎用 PII 検出ライブラリ**: 日本固有の書式を取りこぼし、マスキング漏れが残る |
+| **実行時依存を最小化** | 3パッケージとも、既存の本番アプリに後から追加される前提。依存を持ち込むほど、導入時の依存衝突リスクが上がる | **リッチな依存構成**: 導入先の既存依存とバージョン衝突を起こしやすい |
 
-Source published for review. PyPI release pending.
+---
 
-Note: This public mirror was exported after stripping internal references,
-so the commit history is squashed. Each package keeps its own tests and
-changelog, which carry the actual evolution.
+## ステータス
 
-## License
+レビュー目的でソースを公開。PyPI へのリリースは準備中。
 
-MIT — see each package's `LICENSE`.
+※ 公開ミラーは社内参照を除去したうえでエクスポートしているため、コミット履歴を squash している。各パッケージは独自のテストと CHANGELOG を保持しており、実際の変遷はそちらに残っている。
+
+---
+
+## ライセンス
+
+MIT — 各パッケージの `LICENSE` を参照。
